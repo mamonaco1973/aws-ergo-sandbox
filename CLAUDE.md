@@ -1,15 +1,17 @@
 # CLAUDE.md
 
-Guidance for working in **aws-microvm-agent-sandbox** (product name: **MicroVM Agent Sandbox**).
+Guidance for working in **aws-ergo-sandbox** (product name: **Ergo Agent Sandbox**).
 Read this before changing `01-sandbox/image/` or `02-core/code/worker.py`;
 several things here look like obvious improvements and are not.
 
 ## What This App Is
 
-A chat app whose agent runs code in its own **Lambda MicroVM**, one per
-conversation, launched on demand. The demo prompt is *"Build me a fractal tree
-and get me the results"*: the agent writes Python, runs it in the VM, looks at
-the PNG it rendered, and attaches it to the answer.
+A coding agent powered by **Amazon Ergo 1.0** on Bedrock (the default model;
+Claude Haiku 4.5 and Sonnet 4.6 are also offered, see Models). It runs code in
+its own **Lambda MicroVM**, one per conversation, launched on demand. The demo
+prompt is *"Build me a fractal tree and get me the results"*: the agent writes
+Python, runs it in the VM, and attaches the PNG to the answer. On the Claude
+models it also looks at the PNG first; Ergo is text-only.
 
 The MicroVM plumbing (image build, supervisor, lifecycle, IAM) comes from the
 sibling project `../aws-lambda-microvms`, whose CLAUDE.md records the hard-won
@@ -78,8 +80,13 @@ this repo.
   suspended VM, and it reports an expired sandbox as gone.
 - **Caching** (models with `prompt_caching`, see Models): checkpoints after
   the system prompt, after the replayed history, and on the latest message.
-  The budget counts cache reads at 0.1x and cache writes at 1.25x
-  (`worker.budget_tokens`).
+  Ergo rejects a checkpoint after a toolResult or in an assistant message;
+  `Run._call_model` retries once without message checkpoints and keeps only
+  the system one for the rest of that query. The budget counts cache reads
+  at 0.1x and cache writes at 1.25x (`worker.budget_tokens`).
+- **Reasoning blocks are not saved.** `sanitize_exchange` drops
+  `reasoningContent`: Ergo's is `redactedContent` (raw bytes, not JSON), and
+  replay works without it.
 - The inventory cells must leave nothing behind: Python names start with `_`
   and are deleted; bash pipelines run in subshells. Values of exports and
   strings are never captured, because they may be secrets.
@@ -176,9 +183,11 @@ lines. `check_env.sh` runs `probe_bedrock.py --check <id> --image --caching`
 on every entry, which fails a switch the model cannot honour.
 
 Probed 2026-10-03: Sonnet 4.6 and Haiku 4.5 both call tools, accept images and
-support caching. Haiku is the default. The worker also handles text-only and
-no-caching models (switches off, DeepSeek markup stripping); that code is
-shared with aws-chinese-agent and is inactive for the two Claude models.
+support caching. Probed 2026-12-04: Amazon Ergo 1.0 (`us.amazon.ergo-1.0`)
+calls tools and supports caching but is text-only. Ergo is the default. The
+worker also handles text-only and no-caching models (switches off, DeepSeek
+markup stripping); that code is shared with aws-chinese-agent, and its
+text-only path is live for Ergo (show_file skips the model's own look).
 
 ## Webapp (03-webapp)
 

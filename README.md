@@ -1,12 +1,14 @@
-# MicroVM Agent Sandbox (`aws-microvm-agent-sandbox`)
+# Ergo Agent Sandbox (`aws-ergo-sandbox`)
 
-A chat app whose agent has its own **AWS Lambda MicroVM** to run code in.
+A coding agent powered by **Amazon Ergo 1.0** on Amazon Bedrock. Ergo writes
+and runs code in its own **AWS Lambda MicroVM**, one per conversation.
 
-It offers **Claude Haiku 4.5** (the default) and **Claude Sonnet 4.6**. With
-either, the agent also **looks at the image it rendered** and fixes anything
-wrong before answering.
+Ergo is the default model. **Claude Haiku 4.5** and **Claude Sonnet 4.6** are
+one pick away in the model picker, and with either of them the agent also
+**looks at the image it rendered** and fixes anything wrong before answering.
+Ergo is text-only, so it skips that check.
 
-Ask *"Build me a fractal tree and get me the results"*. The agent writes code,
+Ask *"Build me a fractal tree and get me the results"*. Ergo writes the code,
 runs it in a private Firecracker VM, and puts the picture in the chat. You
 watch each step **live** while it works: the sandbox launching, the code it
 ran, the output, and the file it showed. When the answer arrives, the steps
@@ -22,28 +24,33 @@ Bedrock tool loop you can read end to end.
 
 ## What it showcases
 
-1. **A MicroVM as an agent sandbox.** Each conversation gets its own VM, with
+1. **Amazon Ergo 1.0 as a coding agent.** Ergo drives the whole tool loop
+   through the Bedrock Converse API: it decides what to run, reads the
+   output, and fixes its own errors. It reasons before each step (the
+   reasoning is redacted, so the trace shows its tool calls, not its
+   thoughts) and caches its system prompt and tools between turns.
+2. **A MicroVM as an agent sandbox.** Each conversation gets its own VM, with
    its own kernel, filesystem and endpoint. Model-written code runs there and
    never in your Lambda.
-2. **Launch on demand.** Creating a chat launches nothing. The VM starts the
+3. **Launch on demand.** Creating a chat launches nothing. The VM starts the
    first time the agent runs code. Launching restores a snapshot with Python,
    numpy and matplotlib already loaded in memory, so it takes seconds.
-3. **State that survives.** The VM runs two persistent sessions, Python and
+4. **State that survives.** The VM runs two persistent sessions, Python and
    bash, over one shared filesystem. Variables, imports, the shell's `cd` and
    exports, and files all persist between messages. After 30 idle minutes
    the VM suspends and costs nothing for compute. The next message wakes it
    with both sessions intact.
-4. **Context that carries over.** Each new message replays the earlier ones
+5. **Context that carries over.** Each new message replays the earlier ones
    *with their tool calls*, so the agent remembers what it ran and what went
    wrong, not just what it said. It also gets an inventory of the sandbox
    (files, Python functions and data, the shell's `cwd`) taken when the last
    message finished, so it reuses what's there instead of rebuilding it.
    On models with Bedrock prompt caching, the replay is cheap.
-5. **An agent that checks its work.** On models with image input,
-   `show_file` sends the rendered PNG back to the model, which reviews what it
-   drew and re-renders if something is off.
-6. **More than one model.** Claude Haiku 4.5 and Claude Sonnet 4.6 are offered
-   side by side, chosen per conversation.
+6. **An agent that checks its work.** On the Claude models, which take image
+   input, `show_file` sends the rendered PNG back to the model, which reviews
+   what it drew and re-renders if something is off.
+7. **More than one model.** Ergo is the default; Claude Haiku 4.5 and
+   Claude Sonnet 4.6 are offered beside it, chosen per conversation.
 
 ## Architecture
 
@@ -88,11 +95,24 @@ you start a chat; the first message locks it to that conversation.
 
 | Model | Image input | Prompt caching |
 |---|---|---|
+| Amazon Ergo 1.0 (`us.amazon.ergo-1.0`) | no | yes |
 | Claude Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) | yes | yes |
 | Claude Sonnet 4.6 (`us.anthropic.claude-sonnet-4-6`) | yes | yes |
 
-Default: **Claude Haiku 4.5**. Each model is a us.* or global.* inference
+Default: **Amazon Ergo 1.0**. Each model is a us.* or global.* inference
 profile, or a bare foundation-model id for models offered on demand only.
+
+**Ergo's Converse quirks**, both handled in the worker:
+
+- **Cache points.** Ergo takes a `cachePoint` in the system prompt and after
+  user text, but rejects one after a tool result or in an assistant message.
+  The worker sends its usual checkpoints; on the first rejection it retries
+  with the system checkpoint only and keeps that for the rest of the query.
+  Claude models keep all three checkpoints.
+- **Redacted reasoning.** Each Ergo reply starts with a `reasoningContent`
+  block whose `redactedContent` is raw bytes. It is sent back within the tool
+  loop but left out of the saved history, which is JSON; replay works
+  without it.
 
 `./probe_bedrock.py` lists every model your account can use and tests tool
 use, image input and caching with real calls, then prints ready-to-paste
@@ -129,10 +149,11 @@ Optional environment variables: `AWS_AGENTOPS_GOOGLE_CLIENT_ID` / `_SECRET`
 
 ## Try it
 
-Sign in, pick a model, then click a starter or type:
+Sign in, keep Amazon Ergo 1.0 or pick a Claude model, then click a starter
+or type. Every trace starts with a *Model: ...* step naming the model in use.
 
-1. **Build me a fractal tree**: the headline demo. Watch the sandbox launch,
-   the code run and the image appear.
+1. **Build me a fractal tree**: the headline demo, on Ergo. Watch the sandbox
+   launch, the code run and the image appear.
 2. **"Now make it an autumn tree with more depth"**: this reuses the same VM,
    and the earlier function is still defined in the session.
 3. Leave it for 30 minutes and ask again. The trace shows *Resuming suspended
@@ -158,7 +179,7 @@ icon to delete every conversation.
 | Sandbox while suspended (after 30 idle minutes) | $0 compute |
 | Suspend / resume snapshot I/O | $0.0038/GB written, $0.00155/GB read |
 | Sandbox image storage | $0.08/GB-month, **one-week minimum per image** |
-| Model | Bedrock tokens per query (on image-input models, each image adds ~1–2k input tokens) |
+| Model | Bedrock tokens per query (Ergo is text-only; on the Claude models each image adds ~1–2k input tokens) |
 
 The API, worker, DynamoDB, SQS and S3 are all serverless and scale to zero.
 Each sandbox lives for 8 hours at most. Sign-up is self-service, so every new

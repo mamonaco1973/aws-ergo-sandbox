@@ -125,7 +125,7 @@ echo "NOTE: MicroVM came up and ran Python."
 
 echo ""
 echo "========================================================"
-echo "  MicroVM Agent Sandbox — deployment validated"
+echo "  Ergo Agent Sandbox — deployment validated"
 echo "========================================================"
 echo "  App : ${CUSTOM_URL}"
 echo "  Try : Build me a fractal tree and get me the results"

@@ -278,6 +278,11 @@ def sanitize_exchange(messages, answer):
                 continue
             if "cachePoint" in block:
                 continue
+            # Reasoning is only needed inside the tool loop that produced it;
+            # replay works without it, and Ergo's redactedContent is raw
+            # bytes, which json.dumps cannot store.
+            if "reasoningContent" in block:
+                continue
             if "toolUse" in block:
                 args = block["toolUse"].get("input") or {}
                 for field in ("code", "command"):

@@ -30,18 +30,21 @@
 #
 # Probed 2026-10-03 in us-east-1: Sonnet 4.6 and Haiku 4.5 both call tools,
 # accept image input and support prompt caching.
+# Probed 2026-12-04 in us-east-1: Amazon Ergo 1.0 calls tools and supports
+# prompt caching, but is text-only (no image input).
 #
 # Token use counts the same for every model: the per-user budget exists to
 # cap the bill, not to price models against each other.
 # ==============================================================================
 
 BEDROCK_MODELS=(
+  "ergo|us.amazon.ergo-1.0|Amazon Ergo 1.0|false|true"
   "sonnet|us.anthropic.claude-sonnet-4-6|Claude Sonnet 4.6|true|true"
   "haiku|us.anthropic.claude-haiku-4-5-20251001-v1:0|Claude Haiku 4.5|true|true"
 )
 
 # Key new conversations start on. Must be one of the keys above.
-export BEDROCK_DEFAULT="haiku"
+export BEDROCK_DEFAULT="ergo"
 
 
 # ==============================================================================

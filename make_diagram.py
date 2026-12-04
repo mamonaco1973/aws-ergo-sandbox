@@ -131,7 +131,8 @@ def between(a, b):
 # The request path runs down the middle column: API -> SQS -> worker, with the
 # worker as the hub -- the model to its left, the MicroVM below it, its results
 # climbing the right column to DynamoDB + S3, where the API polls for them.
-# Amber goes to one node only: the sandbox, the subject of the project.
+# Amber goes to one node only: the model, Amazon Ergo 1.0, the subject of the
+# project. The sandbox takes teal, the colour of the worker's hop into it.
 #
 # id: (x, y, colour key, icon, title, subtitle)
 NODES.update({
@@ -141,8 +142,9 @@ NODES.update({
                 "questions, traces, files, history"),
     "queue":   (COL[1], ROW[1], "blue", "inbox", "SQS", "one message per question"),
     "agent":   (COL[1], ROW[2], "blue", "zap", "Worker Lambda", "Converse tool loop, 15 min max"),
-    "model":   (COL[0], ROW[2], "purple", "bot", "Model", "picked per chat, on Bedrock"),
-    "sandbox": (COL[1], ROW[3], "amber", "terminal", "Lambda MicroVM",
+    "model":   (COL[0], ROW[2], "amber", "bot", "Amazon Ergo 1.0",
+                "on Bedrock, + Claude Haiku / Sonnet"),
+    "sandbox": (COL[1], ROW[3], "local", "terminal", "Lambda MicroVM",
                 "Python + bash, suspends when idle"),
 })
 
@@ -159,7 +161,7 @@ EDGES = {
                 _r("api")[4] - 16, between("api", "queue"), "end"),
     "e_agent": (_down("queue", "agent"), "line", "trigger",
                 _r("queue")[4] - 16, between("queue", "agent"), "end"),
-    "e_model": (_left("agent", "model"), "purple", "Converse",
+    "e_model": (_left("agent", "model"), "amber", "Converse",
                 gutter_x(0), _r("agent")[5] - 12, "middle"),
     "e_sand":  (_down("agent", "sandbox"), "local", "HTTPS + scoped token",
                 _r("agent")[4] - 16, between("agent", "sandbox"), "end"),
@@ -169,7 +171,8 @@ EDGES = {
 
 ALT = ("A web app calls an API that writes each question to DynamoDB and S3 and "
        "enqueues it on SQS; a worker Lambda runs the Converse tool loop, calling "
-       "the conversation's model on Bedrock and running code in a per-conversation Lambda MicroVM, "
+       "Amazon Ergo 1.0 (or the Claude model picked for the chat) on Bedrock and "
+       "running code in a per-conversation Lambda MicroVM, "
        "and writes results back to DynamoDB and S3, which the web app polls")
 
 # ------------------------------------------------------------------------------

@@ -431,6 +431,39 @@ class Run:
         self.steps = []
         self.artifacts = []
         self.usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
+        # Some caching models take a cachePoint only in the system prompt or
+        # after user text: Ergo rejects one after a toolResult or in an
+        # assistant message. The first rejection turns message checkpoints
+        # off for the rest of this query; the system checkpoint stays.
+        self.message_cache = True
+
+    # --------------------------------------------------------------------------
+    # Model call
+    # --------------------------------------------------------------------------
+
+    def _call_model(self, messages, history_len):
+        """One Converse call, with as many cache checkpoints as the model takes."""
+        prompt = SYSTEM_PROMPTS[self.model["image_input"]]
+        caching = self.model["prompt_caching"]
+        system = [{"text": prompt}] + ([memory.CACHE_POINT] if caching else [])
+        while True:
+            sent = (memory.cache_points(messages, history_len)
+                    if caching and self.message_cache else messages)
+            try:
+                return bedrock.converse(
+                    modelId=self.model["model_id"],
+                    system=system,
+                    messages=sent,
+                    toolConfig={"tools": TOOLS},
+                    inferenceConfig={"maxTokens": 8192},
+                )
+            except bedrock.exceptions.ValidationException as exc:
+                if sent is messages or "cache" not in str(exc).lower():
+                    raise
+                logger.info("Model %s rejected a message cachePoint; "
+                            "system checkpoint only from here: %s",
+                            self.model["key"], exc)
+                self.message_cache = False
 
     # --------------------------------------------------------------------------
     # Time and progress
@@ -610,20 +643,7 @@ class Run:
             # message checkpoints.
             # Models without prompt caching reject any request that carries a
             # cachePoint, so the checkpoints are left out entirely for them.
-            prompt = SYSTEM_PROMPTS[self.model["image_input"]]
-            if self.model["prompt_caching"]:
-                system = [{"text": prompt}, memory.CACHE_POINT]
-                sent = memory.cache_points(messages, history_len)
-            else:
-                system = [{"text": prompt}]
-                sent = messages
-            response = bedrock.converse(
-                modelId=self.model["model_id"],
-                system=system,
-                messages=sent,
-                toolConfig={"tools": TOOLS},
-                inferenceConfig={"maxTokens": 8192},
-            )
+            response = self._call_model(messages, history_len)
             usage = response.get("usage") or {}
             self.usage["input"] += int(usage.get("inputTokens") or 0)
             self.usage["output"] += int(usage.get("outputTokens") or 0)
